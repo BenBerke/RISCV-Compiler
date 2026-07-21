@@ -1,18 +1,9 @@
+pub mod parser;
+pub mod evals;
+
+use evals::Token;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
-
-#[derive(Debug, Clone, PartialEq)]
-enum Token{
-    If,
-
-    Identifier(String),
-    Number(i32),
-
-    Equal,
-    EqualEqual,
-
-    Unknown(char)
-}
 
 fn main() -> io::Result<()> {
     let file = File::open("source.txt")?;
@@ -60,10 +51,19 @@ fn main() -> io::Result<()> {
                 tokens.push(Token::Number(num));
             }
             else {
-                match(c, chars.peek()){
-                    ('=', Some(&'='))=> { chars.next(); tokens.push(Token::EqualEqual); },
-                    ('=', _) => { tokens.push(Token::Equal); },
-                    (other, _)=> { tokens.push(Token::Unknown(other)); }
+                match (c, chars.peek()) {
+                    ('=', Some(&'=')) => {
+                        chars.next();
+                        tokens.push(Token::EqualEqual);
+                    },
+                    ('=', _) => tokens.push(Token::Equal),
+                    ('(', _) => tokens.push(Token::OpenPar),
+                    (')', _) => tokens.push(Token::ClosePar),
+                    ('+', _) => tokens.push(Token::Plus),
+                    ('-', _) => tokens.push(Token::Minus),
+                    ('*', _) => tokens.push(Token::Star),
+                    ('/', _) => tokens.push(Token::Slash),
+                    (other, _) => tokens.push(Token::Unknown(other)),
                 }
             }
 
@@ -73,10 +73,14 @@ fn main() -> io::Result<()> {
         line_count+=1;
     }
 
+    tokens.push(Token::EOF);
+
     println!("Total tokens generated: {}", tokens.len());
     for token in &tokens {
         println!("{:?}", token);
     }
+
+    parser::parse(tokens);
 
     Ok(())
 }
