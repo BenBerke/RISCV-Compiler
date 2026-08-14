@@ -1,9 +1,11 @@
 pub mod parser;
 pub mod evals;
+pub mod evaluater;
 
 use evals::Token;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
+use crate::evaluater::evaluater;
 
 fn main() -> io::Result<()> {
     let file = File::open("source.txt")?;
@@ -18,7 +20,7 @@ fn main() -> io::Result<()> {
 
         let mut char_count: usize = 0;
 
-        if line.trim_start().starts_with("#") { continue; }
+        if line.trim_start().starts_with("//") { continue; }
 
         let mut chars = line.chars().peekable();
 
@@ -63,6 +65,7 @@ fn main() -> io::Result<()> {
                     ('-', _) => tokens.push(Token::Minus),
                     ('*', _) => tokens.push(Token::Star),
                     ('/', _) => tokens.push(Token::Slash),
+                    (';', _) => tokens.push(Token::Semicolon),
                     (other, _) => tokens.push(Token::Unknown(other)),
                 }
             }
@@ -80,7 +83,8 @@ fn main() -> io::Result<()> {
         println!("{:?}", token);
     }
 
-    parser::parse(tokens);
+    let expressions = parser::parse(tokens);
+    evaluater(expressions);
 
     Ok(())
 }

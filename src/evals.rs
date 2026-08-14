@@ -6,13 +6,15 @@ pub enum Token {
     Number(i32),
 
     Equal,
-    EqualEqual,
     OpenPar,
     ClosePar,
     Plus,
     Minus,
     Star,
     Slash,
+    Semicolon,
+
+    EqualEqual,
 
     EOF,
     Unknown(char),
@@ -25,6 +27,7 @@ pub enum Op {
     Multiply,
     Divide,
 }
+#[derive(Debug, Clone)]
 pub enum Expr{
     Number(i32),
     Binary {

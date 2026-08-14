@@ -31,6 +31,17 @@ fn parse_multiplication(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Toke
                     right: Box::new(right),
                 };
             }
+            Token::Slash => {
+                cursor.next();
+
+                let right = parse_primary(cursor);
+
+                left = Expr::Binary {
+                    left: Box::new(left),
+                    op: Op::Divide,
+                    right: Box::new(right),
+                };
+            }
             _=> { break; }
         }
     }
@@ -54,18 +65,38 @@ fn parse_addition(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Token>>) -
                     right: Box::new(right),
                 };
             }
+            Token::Minus => {
+                cursor.next();
+
+                let right = parse_multiplication(cursor);
+
+                left = Expr::Binary {
+                    left: Box::new(left),
+                    op: Op::Minus,
+                    right: Box::new(right),
+                };
+            }
             _ => { break; }
         }
     }
 
     left
 }
-pub fn parse(tokens: Vec<Token>) ->Expr {
+pub fn parse(tokens: Vec<Token>) -> Vec<Expr> {
+    let mut ret_vec: Vec<Expr> = Vec::new();
     let mut cursor = tokens.into_iter().peekable();
-    let expression = parse_addition(&mut cursor);
 
-    match cursor.next() {
-        Some(Token::EOF) | None => expression,
-        Some(Token) => panic!("Unexpected token after expression {:?}", cursor.peek())
+    while let Some(token) = cursor.peek() {
+        if matches!(token, Token::EOF) { break; }
+
+        let expression = parse_addition(&mut cursor);
+        ret_vec.push(expression);
+
+        match cursor.next() {
+            Some(Token::Semicolon) => continue,
+            Some(Token::EOF) | None => break,
+            Some(other) => panic!("Expected ';' at the end of the expression, but got {:?}", other),
+        }
     }
+    ret_vec
 }
