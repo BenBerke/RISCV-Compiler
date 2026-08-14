@@ -1,99 +1,133 @@
 use std::fmt::Write;
-use std::path::Component::ParentDir;
-use crate::evals::{Expr, Op, Token, Stmt};
 
-pub struct CodeGenerator{
+use crate::evals::{Expr, Op, Stmt};
+
+pub struct LlvmGenerator {
     output: String,
+    next_temporary: usize,
     next_label: usize,
 }
 
-impl CodeGenerator{
+impl LlvmGenerator {
     pub fn new() -> Self {
         Self {
             output: String::new(),
-            next_label: 0
+            next_temporary: 0,
+            next_label: 0,
         }
     }
 
-    fn create_label(&mut self) -> usize {
-        let label = self.next_label;
+    fn create_temporary(&mut self) -> String {
+        let temporary = format!("%tmp{}", self.next_temporary);
+        self.next_temporary += 1;
+        temporary
+    }
+
+    fn create_label(&mut self, name: &str) -> String {
+        let label = format!("{}_{}", name, self.next_label);
         self.next_label += 1;
         label
     }
 
-    fn compile_expression(&mut self, expression: &Expr){
-        match expression{
-            Expr::Number(value) => { writeln!(&mut self.output, "move rax {}", value).unwrap(); },
+    fn compile_expression(&mut self, expression: &Expr) -> String {
+        match expression {
+            Expr::Number(value) => value.to_string(),
             Expr::Binary { left, op, right } => {
-                self.compile_expression(left);
-                    writeln!(self.output, "push rax").unwrap();
-                self.compile_expression(right);
-                writeln!(self.output, "mov rcx, rax").unwrap();
-                writeln!(self.output, "pop rax").unwrap();
+                let left_value = self.compile_expression(left);
+                let right_value = self.compile_expression(right);
+                let result = self.create_temporary();
 
-                match op {
-                    Op::Plus => {
-                        writeln!(self.output, "add rax, rcx").unwrap();
-                    }
+                let instruction = match op {
+                    Op::Plus => "add",
+                    Op::Minus => "sub",
+                    Op::Multiply => "mul",
+                    Op::Divide => "sdiv",
+                    _ => panic!("Unsupported operator: {:?}", op),
+                };
 
-                    Op::Minus => {
-                        writeln!(self.output, "sub rax, rcx").unwrap();
-                    }
+                writeln!(
+                    self.output,
+                    "    {} = {} i32 {}, {}",
+                    result,
+                    instruction,
+                    left_value,
+                    right_value,
+                )
+                    .unwrap();
 
-                    Op::Multiply => {
-                        writeln!(self.output, "imul rax, rcx").unwrap();
-                    }
-
-                    Op::Divide => {
-                        writeln!(self.output, "cqo").unwrap();
-                        writeln!(self.output, "idiv rcx").unwrap();
-                    }
-
-                    _ => panic!("Unsupported operator"),
-                }
+                result
             }
         }
     }
 
-    fn compile_statement(&mut self, statement: &Stmt){
+    fn compile_statement(&mut self, statement: &Stmt) {
         match statement {
-            Stmt::Expr(expr) => { self.compile_expression(expr); },
+            Stmt::Expr(expression) => { self.compile_expression(expression); }
+            Stmt::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                let then_label = self.create_label("if_then");
+                let else_label = self.create_label("if_else");
+                let end_label = self.create_label("if_end");
 
-            Stmt::If {condition, then_branch, else_branch} => {
-                let else_label = self.create_label();
-                let end_label = self.create_label();
+                let condition_value = self.compile_expression(condition);
+                let comparison = self.create_temporary();
 
-                self.compile_expression(condition);
+                // LLVM conditional branches require i1, so convert the i32
+                // condition into true/false by comparing it against zero.
+                writeln!(
+                    self.output,
+                    "    {} = icmp ne i32 {}, 0",
+                    comparison,
+                    condition_value,
+                )
+                    .unwrap();
 
-                writeln!(self.output, "    cmp rax, 0").unwrap();
-                writeln!(self.output, "    je  {}", end_label).unwrap();
+                writeln!(
+                    self.output,
+                    "    br i1 {}, label %{}, label %{}",
+                    comparison,
+                    then_label,
+                    else_label,
+                )
+                    .unwrap();
 
+                writeln!(self.output, "{}:", then_label).unwrap();
                 self.compile_block(then_branch);
+                writeln!(self.output, "    br label %{}", end_label).unwrap();
 
-                writeln!(self.output, "    jmp .L{}", end_label).unwrap();
-                writeln!(self.output, ".L{}:", else_label).unwrap();
+                writeln!(self.output, "{}:", else_label).unwrap();
 
                 if let Some(else_branch) = else_branch {
                     self.compile_block(else_branch);
                 }
 
-                writeln!(self.output, ".L{}:", end_label).unwrap();
+                writeln!(self.output, "    br label %{}", end_label).unwrap();
+                writeln!(self.output, "{}:", end_label).unwrap();
             }
         }
     }
 
-    fn compile_block(&mut self, statements: &[Stmt]) {
-        for statement in statements {
-            self.compile_statement(statement);
+    fn compile_block(&mut self, statmenets: &[Stmt]) {
+        for stmt in statmenets {
+            self.compile_statement(stmt);
         }
     }
-
     pub fn compile(mut self, statements: &[Stmt]) -> String {
+        writeln!(self.output, "define i32 @main() {{").unwrap();
+        writeln!(self.output, "entry:").unwrap();
+
         self.compile_block(statements);
+
+        writeln!(self.output, "    ret i32 0").unwrap();
+        writeln!(self.output, "}}").unwrap();
+
         self.output
     }
 }
 
-pub fn generate_assembly(statements: &[Stmt]) -> String {
-    CodeGenerator::new().compile(statements)
+pub fn generate_llvm_ir(statements: &[Stmt]) -> String {
+    LlvmGenerator::new().compile(statements)
 }
