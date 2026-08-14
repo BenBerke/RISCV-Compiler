@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     If,
+    Else,
 
     Identifier(String),
     Number(i32),
@@ -8,6 +9,8 @@ pub enum Token {
     Equal,
     OpenPar,
     ClosePar,
+    OpenBrace,
+    CloseBrace,
     Plus,
     Minus,
     Star,
@@ -34,5 +37,16 @@ pub enum Expr{
         left: Box<Expr>,
         op: Op,
         right: Box<Expr>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum Stmt {
+    Expr(Expr),
+
+    If {
+        condition: Expr,
+        then_branch: Vec<Stmt>,
+        else_branch: Option<Vec<Stmt>>,
     },
 }

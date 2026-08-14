@@ -1,8 +1,62 @@
-use crate::evals::{Expr, Op, Token};
+use crate::evals::{Expr, Op, Stmt, Token};
+
+type TokenCursor = std::iter::Peekable<std::vec::IntoIter<Token>>;
+
+fn expect_token(cursor: &mut TokenCursor, expected: fn(&Token)->bool, message: &str) {
+    match cursor.next() {
+        Some(token) if expected(&token) => {}
+        other => panic!("{} Got {:?}", message, other),
+    }
+}
+fn parse_if(cursor: &mut TokenCursor) -> Stmt {
+    expect_token(cursor,  |token| matches!(token, Token::If), "Expected 'if'.");
+    expect_token(cursor,  |token| matches!(token, Token::OpenPar), "Expected '(' after 'if'.");
+
+    let condition = parse_addition(cursor);
+
+    expect_token(cursor,  |token| matches!(token, Token::ClosePar), "Expected ')' after condition.");
+    expect_token(cursor,  |token| matches!(token, Token::OpenBrace),  "Expected '{' after condition.");
+
+    let then_branch = parse_block(cursor);
+    let else_branch = if matches!(cursor.peek(), Some(Token::Else)) {
+        cursor.next();
+        expect_token(cursor, |token| matches!(token, Token::OpenBrace), "Expected '{' after 'else'.", );
+
+        Some(parse_block(cursor))
+    }
+    else {  None };
+
+    Stmt::If {
+        condition,
+        then_branch,
+        else_branch,
+    }
+}
+
+fn parse_statement(cursor: &mut TokenCursor) -> Stmt {
+    match cursor.peek() {
+        Some(Token::If) => parse_if(cursor),
+
+        _ => {
+            let expression = parse_addition(cursor);
+
+            match cursor.next() {
+                Some(Token::Semicolon) => {}
+                other => panic!(
+                    "Expected ';' after expression, got {:?}",
+                    other
+                ),
+            }
+
+            Stmt::Expr(expression)
+        }
+    }
+}
 
 fn parse_primary(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Token>>) -> Expr{
     match cursor.next(){
         Some(Token::Number(val)) => Expr::Number(val),
+
         Some(Token::OpenPar) => {
           let expression = parse_addition(cursor);
             match cursor.next() {
@@ -10,9 +64,24 @@ fn parse_primary(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Token>>) ->
                 other => panic!("Expected ')', got {:?}", other),
             }
         },
-        Some(other) => panic!("Expected a number or a '(', got {:?}", other),
+
+        Some(other) => panic!("Error: {:?}", other),
         None => panic!("Ran out of tokens!"),
     }
+}
+
+fn parse_block(cursor: &mut TokenCursor) -> Vec<Stmt> {
+    let mut statements = Vec::new();
+
+    loop {
+        match cursor.peek() {
+            Some(Token::CloseBrace) => { cursor.next(); break; }
+            Some(Token::EOF) | None => { panic!("Expected '}}' before end of file"); }
+            _=>{ statements.push(parse_statement(cursor)); }
+        }
+    }
+
+    statements
 }
 
 fn parse_multiplication(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Token>>) -> Expr{
@@ -82,21 +151,16 @@ fn parse_addition(cursor: &mut std::iter::Peekable<std::vec::IntoIter<Token>>) -
 
     left
 }
-pub fn parse(tokens: Vec<Token>) -> Vec<Expr> {
-    let mut ret_vec: Vec<Expr> = Vec::new();
+pub fn parse(tokens: Vec<Token>) -> Vec<Stmt> {
+    let mut statements = Vec::new();
     let mut cursor = tokens.into_iter().peekable();
 
-    while let Some(token) = cursor.peek() {
-        if matches!(token, Token::EOF) { break; }
-
-        let expression = parse_addition(&mut cursor);
-        ret_vec.push(expression);
-
-        match cursor.next() {
-            Some(Token::Semicolon) => continue,
+    loop {
+        match cursor.peek() {
             Some(Token::EOF) | None => break,
-            Some(other) => panic!("Expected ';' at the end of the expression, but got {:?}", other),
+            _ => statements.push(parse_statement(&mut cursor)),
         }
     }
-    ret_vec
+
+    statements
 }

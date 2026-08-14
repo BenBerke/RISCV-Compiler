@@ -1,11 +1,12 @@
 pub mod parser;
 pub mod evals;
-pub mod evaluater;
+pub mod compiler;
 
 use evals::Token;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
-use crate::evaluater::evaluater;
+use crate::compiler::{generate_assembly};
+use std::fs;
 
 fn main() -> io::Result<()> {
     let file = File::open("source.txt")?;
@@ -84,7 +85,11 @@ fn main() -> io::Result<()> {
     }
 
     let expressions = parser::parse(tokens);
-    evaluater(expressions);
+    let asm = generate_assembly(&expressions);
+
+    let output_file_name = "output.s";
+    fs::write(output_file_name, asm).expect("Unable to write file");
+    println!("Assembly written to {}", output_file_name);
 
     Ok(())
 }
