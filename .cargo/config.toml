@@ -1,0 +1,2 @@
+[env]
+LLVM_SYS_221_PREFIX = { value = 'C:\LLVM-22', force = true }
